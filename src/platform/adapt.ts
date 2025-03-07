@@ -1,4 +1,5 @@
 import { conf } from "../config";
+import { Pic177Matcher } from "./177pic";
 import { Comic18Matcher } from "./18comic";
 import { AkumaMatcher } from "./akuma";
 import { ArcaMatcher } from "./arca";
@@ -49,6 +50,7 @@ export function getMatchers(): Matcher<any>[] {
     new AkumaMatcher(),
     new InstagramMatcher(),
     new ColaMangaMatcher(),
+    new Pic177Matcher(),
   ];
 }
 
