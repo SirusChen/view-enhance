@@ -28,7 +28,7 @@ class DoubanMatcher extends BaseMatcher<Document> {
   }
 
   initGalleryMeta() {
-    const title = document.querySelector("#db-usr-profile > div.info > h1")?.textContent ?? document.title;
+    const title = document.querySelector("#content h1")?.textContent ?? document.title;
     this.meta = new GalleryMeta(window.location.href, title.trim());
   }
 
@@ -39,7 +39,7 @@ class DoubanMatcher extends BaseMatcher<Document> {
     page_number += 1
     yield {
       page_number: page_number,
-      owner_name: doc.querySelector('#db-usr-profile > div.info > h1').innerText.trim(),
+      owner_name: doc.querySelector('#content h1').innerText.trim(),
       path: path,
     }
     if (next_page) {
@@ -71,19 +71,33 @@ class DoubanMatcher extends BaseMatcher<Document> {
     this.initGalleryMeta();
     const thumbimg = document.querySelector<HTMLImageElement>("#db-usr-profile > div.pic > a > img")?.getAttribute("src") || undefined;
     let chapterCount = 0;
-    for await (const album_page of this.pages_of_albums(document, window.location.href)) {
-      let albums: DoubanAlbum [] = await this.albums_in_page(album_page)
-      for (const album of albums) {
-        const chapters: Chapter[] = [];
-        chapterCount += 1;
-        chapters.push(new Chapter(
-          chapterCount,
-          album["title"],
-          album["path"],
-          thumbimg,
-        ))
-        this.chapterCount = chapterCount;
-        yield chapters;
+
+    if (window.location.href.match(/subject|album|personage/)) {
+      chapterCount = 1;
+      const chapters: Chapter[] = [];
+      chapters.push(new Chapter(
+	chapterCount,
+	document.title,
+	window.location.href,
+	thumbimg,
+      ));
+      this.chapterCount = chapterCount;
+      yield chapters;
+    } else {
+      for await (const album_page of this.pages_of_albums(document, window.location.href)) {
+	let albums: DoubanAlbum [] = await this.albums_in_page(album_page)
+	for (const album of albums) {
+	  const chapters: Chapter[] = [];
+	  chapterCount += 1;
+	  chapters.push(new Chapter(
+	    chapterCount,
+	    album["title"],
+	    album["path"],
+	    thumbimg,
+	  ))
+	  this.chapterCount = chapterCount;
+	  yield chapters;
+	}
       }
     }
   }
@@ -105,7 +119,7 @@ class DoubanMatcher extends BaseMatcher<Document> {
   }
 
   async parseImgNodes(doc: Document): Promise<ImageNode[]> {
-    return Array.from(doc.querySelectorAll<HTMLImageElement>('.photo_wrap img')).map(
+    return Array.from(doc.querySelectorAll<HTMLImageElement>('.article img')).map(
       img => {
         // https://img3.doubanio.com/view/photo/m/public/p999999.webp
         // https://img3.doubanio.com/view/photo/l/public/p999999.webp
@@ -133,10 +147,16 @@ class DoubanMatcher extends BaseMatcher<Document> {
 }
 
 ADAPTER.addSetup({
-  name: "豆瓣相册",
+  name: "豆瓣",
   workURLs: [
-    /douban.com\/people\/[^\/]+\/photos/
+    /douban.com\/people\/[^\/]+\/photos/,
+    /douban.com\/photos\/album\//,
+    /douban.com\/personage\/[^\/]+\/photos.*/,
+    /movie.douban.com\/subject\/[^\/]+\/photos.*/,
   ],
-  match: ["https://www.douban.com/*"],
+  match: [
+    "https://www.douban.com/*",
+    "https://movie.douban.com/*",
+  ],
   constructor: () => new DoubanMatcher(),
 });

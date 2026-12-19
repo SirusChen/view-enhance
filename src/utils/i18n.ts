@@ -1,4 +1,4 @@
-import { AppEventIDInBigImgFrame, AppEventIDInFullViewGrid, AppEventIDInMain } from '../ui/event';
+import { AppEventIDInAnimation, AppEventIDInBigImgFrame, AppEventIDInFullViewGrid, AppEventIDInMain } from '../ui/event';
 
 
 const getI18nIndex = (lang: string) => {
@@ -352,6 +352,24 @@ pero desactivará la lupa y la capacidad de arrastrar y mover imágenes.`,
     '각 챕터에서 마지막으로 연 페이지를 기억하고 뷰어를 다시 열 때 이어서 엽니다. 페이지가 변경된 경우 저장된 이미지 URL을 먼저 찾고, 없으면 가장 가까운 사용 가능한 페이지를 사용합니다.',
     'Recuerda la última página abierta de cada capítulo y la reanuda al volver a abrir el visor. Si las páginas cambiaron, primero se busca la URL de imagen guardada y luego se usa la página disponible más cercana.',
   ],
+  mergeChapters: [
+    'Merge Chapters',
+    '合并章节',
+    '챕터 병합',
+    'Combinar capítulos',
+  ],
+  mergeChaptersTooltip: [
+    'Browse and download every chapter of a gallery as one chapter, the chapter list becomes: merged chapter, chapter 1, chapter 2... Needs a page reload to take effect.',
+    '把同一作品的所有章节合并成一个章节一起浏览、下载，章节列表变为：合并章节、章节 1、章节 2……修改后需要刷新页面生效。',
+    '갤러리의 모든 챕터를 하나의 챕터로 보고 다운로드합니다. 챕터 목록은 병합된 챕터, 챕터 1, 챕터 2… 순서가 됩니다. 페이지를 새로 고쳐야 적용됩니다.',
+    'Ver y descargar todos los capítulos de una galería como un solo capítulo, la lista queda: capítulo combinado, capítulo 1, capítulo 2... Requiere recargar la página.',
+  ],
+  mergedChapters: [
+    'Merged Chapters',
+    '合并章节',
+    '병합된 챕터',
+    'Capítulos combinados',
+  ],
   hdThumbnails: [
     "HD Thumbnails",
     "高清缩略图",
@@ -415,18 +433,6 @@ pero desactivará la lupa y la capacidad de arrastrar y mover imágenes.`,
     '将Pixiv默认的图片服务器 i.pximg.net 替换为你所指定的代理服务器，如： i.pixiv.re，以获得更佳的加载速度。',
     'Pixiv의 기본 이미지 서버 i.pximg.net을(를) 지정한 프록시 서버(예: i.pixiv.re)로 교체하여 더 빠른 로딩 속도를 얻으세요.',
     'Reemplaza el servidor de imágenes predeterminado de Pixiv, i.pximg.net, por el servidor proxy que especifiques, como i.pixiv.re, para obtener una velocidad de carga mejor.',
-  ],
-  pixivUgoiraMode: [
-    "Pixiv Ugoira Mode",
-    "Pixiv 动图模式",
-    "Pixiv 우고이라 모드",
-    "Pixiv Ugoira Modo",
-  ],
-  pixivUgoiraModeTooltip: [
-    "Processing Ugoira Files<br> Ugoira Mode: This mode offers the fastest processing speed and the lowest memory usage, allowing for quick playback. The Ugoira file is downloaded as a sequence of individual image frames. A one-click script is included to convert this image sequence into a GIF.<br> GIF/MP4 Mode: This mode uses ffmpeg.wasm to encode the Ugoira into a common video or GIF format. The conversion is done directly in your browser, but it is slower and has a higher memory footprint.",
-    "如何处理Pixiv的Ugoira<br>  模式Ugoira: 处理速度快且占用低，可快速开始播放，但下载后将保存每一帧图片到文件夹，同时提供一个一键转换脚本，将图片序列转换为GIF。<br>  模式GIF和MP4：将使用ffmpeg.wasm直接将ugoira转换为可直接播放的格式，但转换速度慢占用高。",
-    "Ugoira 처리 방법<br> Ugoira 모드: 이 방식은 처리 속도가 가장 빠르고 메모리 사용량이 최소화되어 즉시 재생할 수 있습니다. Ugoira 파일을 개별 이미지 프레임의 묶음으로 다운로드합니다. 해당 이미지들을 GIF로 한 번에 변환해 주는 스크립트가 함께 제공됩니다.<br> GIF/MP4 모드: ffmpeg.wasm으로 Ugoira를 GIF나 MP4 같은 일반 동영상 형식으로 변환합니다. 브라우저에서 직접 변환하지만, 속도가 느리고 시스템 자원을 많이 사용합니다.",
-    "Procesamiento de archivos Ugoira<br> Modo Ugoira: Este modo ofrece la velocidad de procesamiento más rápida y el uso de memoria más bajo, lo que permite una reproducción rápida. El archivo Ugoira se descarga como una secuencia de fotogramas de imagen individuales. Se incluye un script de un solo clic para convertir esta secuencia de imágenes en un GIF.<br> Modo GIF/MP4: Este modo utiliza ffmpeg.wasm para codificar el Ugoira en un formato de video o GIF común. La conversión se realiza directamente en su navegador, pero es más lenta y tiene una mayor huella de memoria.",
   ],
   // config panel select option
   readMode: [
@@ -1175,7 +1181,7 @@ Reporta problemas aquí: <a target='_blank' href='https://github.com/MapoMagpie/
 } satisfies Record<string, Langs>;
 type I18nKeys = keyof (typeof i18nData);
 
-const kbInFullViewGridData: Record<AppEventIDInFullViewGrid | AppEventIDInBigImgFrame | AppEventIDInMain, Langs> = {
+const kbInFullViewGridData: Record<AppEventIDInFullViewGrid | AppEventIDInBigImgFrame | AppEventIDInAnimation | AppEventIDInMain, Langs> = {
   'open-full-view-grid': [
     'Enter Read Mode',
     '进入阅读模式',
@@ -1254,6 +1260,14 @@ const kbInFullViewGridData: Record<AppEventIDInFullViewGrid | AppEventIDInBigImg
     '자동 재생 시작/중지',
     'Alternar reproducción automática'
   ],
+  'video-play-pause': ["Media: Play / Pause", "媒体：播放 / 暂停", "미디어: 재생 / 일시정지", "Medios: reproducir / pausar"],
+  'video-seek-backward': ["Media: Back 5s (animation: 10% frames)", "媒体：后退 5 秒（动图：10% 帧数）", "미디어: 5초 뒤로 (움짤: 프레임 10%)", "Medios: retroceder 5 s (animación: 10% de fotogramas)"],
+  'video-seek-forward': ["Media: Forward 5s (animation: 10% frames)", "媒体：前进 5 秒（动图：10% 帧数）", "미디어: 5초 앞으로 (움짤: 프레임 10%)", "Medios: avanzar 5 s (animación: 10% de fotogramas)"],
+  'video-frame-prev': ["Media: Previous frame (video: approx. 1/30s)", "媒体：上一帧（视频：近似 1/30 秒）", "미디어: 이전 프레임 (동영상: 약 1/30초)", "Medios: fotograma anterior (vídeo: aprox. 1/30 s)"],
+  'video-frame-next': ["Media: Next frame (video: approx. 1/30s)", "媒体：下一帧（视频：近似 1/30 秒）", "미디어: 다음 프레임 (동영상: 약 1/30초)", "Medios: fotograma siguiente (vídeo: aprox. 1/30 s)"],
+  'video-mute': ["Video: Toggle mute", "视频：静音切换", "동영상: 음소거 전환", "Vídeo: alternar silencio"],
+  'video-volume-up': ["Video: Volume +5%", "视频：音量 +5%", "동영상: 볼륨 +5%", "Vídeo: volumen +5%"],
+  'video-volume-down': ["Video: Volume −5%", "视频：音量 −5%", "동영상: 볼륨 −5%", "Vídeo: volumen −5%"],
   'round-read-mode': [
     'Switch Reading mode (Loop)',
     '切换阅读模式(循环)',
@@ -1385,6 +1399,6 @@ function convert<T extends string>(data: Record<T, Langs>): Record<T, I18nValue>
 
 export const i18n = {
   ...(convert<I18nKeys>(i18nData)),
-  keyboard: convert<AppEventIDInFullViewGrid | AppEventIDInBigImgFrame | AppEventIDInMain>(kbInFullViewGridData),
+  keyboard: convert<AppEventIDInFullViewGrid | AppEventIDInBigImgFrame | AppEventIDInAnimation | AppEventIDInMain>(kbInFullViewGridData),
 
 };

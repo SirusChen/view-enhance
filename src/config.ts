@@ -1,4 +1,4 @@
-import { GM_getValue, GM_setValue } from "$";
+import { GM_getValue, GM_setValue } from "./gm";
 import { AppEventIDInBigImgFrame, AppEventIDInFullViewGrid, AppEventIDInMain } from "./ui/event";
 import { i18n } from "./utils/i18n";
 import { b64EncodeUnicode, uuid } from "./utils/random";
@@ -116,14 +116,14 @@ export type Config = {
   magnifier: boolean,
   /** directly enter into big image view */
   autoEnterBig: boolean,
+  /** Merge every chapter of a gallery into one chapter, so all of them can be browsed and downloaded at once. */
+  mergeChapters: boolean,
   /** Save and restore the last reading position for each chapter. */
   recordReadingProgress: boolean,
   /** Reading position recorded. A new chapter continuing from this position will be provided next time. */
   pixivRecordReading: boolean,
   /** the aritst's works order, ascend true means old first */
   pixivAscendWorks: boolean,
-  /** how to process ugoira */
-  pixivUgoiraMode: "ugoira" | "gif" | "mp4";
   filenameOrder: "auto" | "numbers" | "original" | "alphabetically",
   dragImageOut: boolean,
   excludeVideo: boolean,
@@ -195,10 +195,10 @@ export function defaultConf(): Config {
     customStyle: "",
     magnifier: false,
     autoEnterBig: false,
+    mergeChapters: false,
     recordReadingProgress: false,
     pixivRecordReading: false,
     pixivAscendWorks: false,
-    pixivUgoiraMode: "ugoira",
     pixivMirrorHost: "",
     filenameOrder: "auto",
     dragImageOut: false,
@@ -389,6 +389,7 @@ export type ConfigBooleanType = "fetchOriginal"
   | "magnifier"
   | "autoEnterBig"
   | "recordReadingProgress"
+  | "mergeChapters"
   | "pixivRecordReading"
   | "pixivAscendWorks"
   | "hdThumbnails"
@@ -402,7 +403,6 @@ export type ConfigSelectType = "readMode"
   | "hitomiFormat"
   | "ehentaiTitlePrefer"
   | "filenameOrder"
-  | "pixivUgoiraMode"
   ;
 export type ConfigTextType = "pixivMirrorHost"
   | "ehentaiMirrorHost"
@@ -445,6 +445,7 @@ export const ConfigItems: ConfigItem[] = [
   { key: "autoOpen", typ: "boolean", gridColumnRange: [6, 11] },
   { key: "magnifier", typ: "boolean", gridColumnRange: [1, 6] },
   { key: "autoEnterBig", typ: "boolean", gridColumnRange: [6, 11] },
+  { key: "mergeChapters", typ: "boolean", gridColumnRange: [1, 11] },
   { key: "recordReadingProgress", typ: "boolean", gridColumnRange: [1, 11] },
   { key: "dragImageOut", typ: "boolean", gridColumnRange: [1, 6] },
   { key: "hdThumbnails", typ: "boolean", gridColumnRange: [6, 11] },
@@ -483,13 +484,6 @@ export const ConfigItems: ConfigItem[] = [
       { value: "webp", display: "Webp" },
       { value: "jxl", display: "Jxl" },
     ], displayInSite: /hitomi.la\//
-  },
-  {
-    key: "pixivUgoiraMode", typ: "select", options: [
-      { value: "ugoira", display: "Ugoira" },
-      { value: "gif", display: "GIF" },
-      { value: "mp4", display: "MP4" },
-    ], displayInSite: /pixiv.net/
   },
   {
     key: "ehentaiTitlePrefer", typ: "select", options: [

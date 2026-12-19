@@ -18,6 +18,8 @@ export type OriginMeta = {
 export class Result<T> {
   value?: T;
   error?: Error;
+  /** the chapter this page source belongs to, set by the merged chapter of PageFetcher */
+  chapterID?: number;
   static ok<T>(value: T): Result<T> {
     return {
       value,
@@ -39,6 +41,9 @@ export class Result<T> {
  *          If you requested gallery data from an API and extracted all image information from it, set the generic `<P>` to `<{url:string,...}[]>`.<br>
  */
 export interface Matcher<P> {
+
+  /** Cancel site-specific work when the viewer is torn down. */
+  dispose?(): void;
 
   /** STEP 1: Fetch chapter information
    *  Some sites’ galleries have no concept of chapters — this step can be skipped.  
@@ -88,7 +93,7 @@ export interface Matcher<P> {
    *  This step can be skipped for most sites — `BaseMatcher` already has a default implementation.  
    *  However, some sites encrypt, scramble, or segment image data. In such cases, this step should handle decryption or restoration.
    */
-  processData(data: Uint8Array<ArrayBuffer>, contentType: string, node: ImageNode): Promise<[Uint8Array<ArrayBuffer> | SubData, string]>;
+  processData(data: Uint8Array<ArrayBuffer>, contentType: string, status: number, node: ImageNode): Promise<[Uint8Array<ArrayBuffer> | SubData, string]>;
   headers(node: ImageNode): Record<string, string>;
   appendNewChapters(url: string, old: Chapter[]): Promise<Chapter[]>;
 }
@@ -119,7 +124,7 @@ export abstract class BaseMatcher<P> implements Matcher<P> {
     return [new Chapter(0, "Default", window.location.href)];
   }
 
-  abstract fetchPagesSource(source: Chapter): AsyncGenerator<Result<P>, Result<P>, Result<P>>;
+  abstract fetchPagesSource(source: Chapter): AsyncGenerator<Result<P>>;
   abstract parseImgNodes(pageSource: P, chapterID?: number): Promise<ImageNode[]>;
   abstract fetchOriginMeta(node: ImageNode, retry: boolean, chapterID?: number): Promise<OriginMeta>;
 
@@ -181,7 +186,7 @@ export abstract class BaseMatcher<P> implements Matcher<P> {
     return new GalleryMeta(window.location.href, document.title || "unknown");
   }
 
-  async processData(data: Uint8Array<ArrayBuffer>, contentType: string, _node: ImageNode): Promise<[Uint8Array<ArrayBuffer> | SubData, string]> {
+  async processData(data: Uint8Array<ArrayBuffer>, contentType: string, _status: number, _node: ImageNode): Promise<[Uint8Array<ArrayBuffer> | SubData, string]> {
     return [data, contentType];
   }
 

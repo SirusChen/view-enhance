@@ -15,6 +15,10 @@ import { ADAPTER } from "../platform/adapt";
 import { HTMLUgoiraElement } from "../utils/ugoira";
 import { SubData } from "../platform/platform";
 
+import { AnimationControl } from "./animation-control";
+import { AppEventIDInAnimation } from "./event";
+import { MediaKind } from "../utils/media-action";
+
 type MediaElement = HTMLImageElement | HTMLVideoElement | HTMLUgoiraElement;
 type ViewportAxis = "x" | "y";
 type ViewportPosition = {
@@ -36,6 +40,8 @@ export class BigImageFrameManager {
   visible: boolean = false;
   html: Elements;
   vidController?: VideoControl;
+  private animationController?: AnimationControl;
+  private activeMedia?: HTMLElement;
   chapterIndex: number = 0;
   getChapter: (index: number) => Chapter;
   loadingHelper: HTMLElement;
@@ -84,6 +90,7 @@ export class BigImageFrameManager {
       this.append(nodes);
     });
     EBUS.subscribe("pf-change-chapter", index => {
+      this.detachMedia();
       this.chapterIndex = Math.max(0, index);
       this.container.innerHTML = "";
     });
@@ -98,6 +105,7 @@ export class BigImageFrameManager {
       if (!current) return;
       current.innerHTML = "";
       current.appendChild(this.newMediaNode(imf));
+      if (this.visible && index === this.currentIndex) this.tryPlayVideo(current.firstElementChild as HTMLElement);
     });
     EBUS.subscribe("imf-resize", (imf) => {
       if (imf.chapterIndex !== this.chapterIndex) return;
@@ -196,9 +204,13 @@ export class BigImageFrameManager {
         unrender.push(elem);
       }
     }
-    unrender.forEach(ele => ele.innerHTML = "");
+    unrender.forEach(ele => {
+      if (this.activeMedia && ele.contains(this.activeMedia)) this.detachMedia();
+      ele.innerHTML = "";
+    });
     for (const elem of intersecting) {
       if (!rendered.includes(elem)) {
+        if (this.activeMedia && elem.contains(this.activeMedia)) this.detachMedia();
         elem.innerHTML = "";
         const imf = this.getIMF(elem);
         if (imf) {
@@ -348,7 +360,7 @@ export class BigImageFrameManager {
     this.visible = false;
     EBUS.emit("bifm-on-hidden");
     this.html.fullViewGrid.focus();
-    this.vidController?.detach();
+    this.detachMedia();
     this.root.classList.add("big-img-frame-collapse");
     this.renderingElements.forEach(elem => elem.innerHTML = "");
     this.renderingElements = [];
@@ -412,6 +424,7 @@ export class BigImageFrameManager {
   }
 
   changeLayout() {
+    this.detachMedia();
     this.resetScaleBigImages(true);
     switch (ADAPTER.conf.readMode) {
       case "continuous":
@@ -688,7 +701,7 @@ export class BigImageFrameManager {
     this.scrollInsidePagination(event, over, direction.o, $ori, customScrolling, smartScrolling);
   }
 
-  private handleHorizontalWheel(
+  private async handleHorizontalWheel(
     event: WheelEvent,
     smartScrolling: boolean,
     customScrolling: boolean | undefined,
@@ -701,7 +714,7 @@ export class BigImageFrameManager {
       .then(() => { this.syncCurrentFromViewport(); });
   }
 
-  private handleContinuousWheel(event: WheelEvent, customScrolling?: boolean): Promise<void> {
+  private async handleContinuousWheel(event: WheelEvent, customScrolling?: boolean): Promise<void> {
     if (!customScrolling) return Promise.resolve();
     return this.scrollerY
       .scroll(event.deltaY, ADAPTER.conf.scrollingSpeed)
@@ -811,6 +824,30 @@ export class BigImageFrameManager {
     return imgNode.offsetTop;
   }
 
+  private isAboveOrBelowPageZone(event: MouseEvent): boolean {
+    const zones = this.html.root.querySelectorAll<HTMLElement>(".img-land-left, .img-land-right");
+    return Array.from(zones).some(zone => {
+      const bounds = zone.getBoundingClientRect();
+      if (!bounds.width || !bounds.height) return false;
+      // The return bands span the full viewport width, including above/below play.
+      return event.clientY < bounds.top || event.clientY > bounds.bottom;
+    });
+  }
+
+  private isVideoPreviewReturnArea(img: HTMLImageElement, event: MouseEvent): boolean {
+    if (this.isAboveOrBelowPageZone(event)) return true;
+    if (!img.naturalWidth || !img.naturalHeight) return true;
+    // Include letterboxing introduced by object-fit: contain.
+    const bounds = img.getBoundingClientRect();
+    const scale = Math.min(bounds.width / img.naturalWidth, bounds.height / img.naturalHeight);
+    const width = img.naturalWidth * scale;
+    const height = img.naturalHeight * scale;
+    const x = event.clientX - bounds.left;
+    const y = event.clientY - bounds.top;
+    return x < (bounds.width - width) / 2 || x > (bounds.width + width) / 2
+      || y < (bounds.height - height) / 2 || y > (bounds.height + height) / 2;
+  }
+
   newMediaNode(imf: IMGFetcher): MediaElement {
     if (imf.contentType?.startsWith("video")) {
       const vid = document.createElement("video");
@@ -842,12 +879,41 @@ export class BigImageFrameManager {
       return ugoiraElem;
     } else {
       const img = document.createElement("img");
+      if (imf.node.openEmbeddedMedia) {
+        img.classList.add("bifm-embedded-video");
+        img.style.cursor = "default";
+        const updateCursor = (event: MouseEvent) => {
+          img.style.cursor = this.isVideoPreviewReturnArea(img, event) ? "default" : "pointer";
+        };
+        img.addEventListener("mouseenter", updateCursor);
+        img.addEventListener("mousemove", updateCursor);
+        img.tabIndex = 0;
+        img.setAttribute("role", "button");
+        img.setAttribute("aria-label", "Play embedded video");
+        img.addEventListener("mousedown", event => event.stopPropagation());
+        img.addEventListener("mouseup", event => event.stopPropagation());
+        img.addEventListener("click", event => {
+          event.preventDefault(); event.stopPropagation();
+          if (this.isVideoPreviewReturnArea(img, event)) {
+            this.hidden(event);
+            return;
+          }
+          imf.node.openEmbeddedMedia!();
+        });
+        img.addEventListener("keydown", event => {
+          if (event.key !== "Enter" && event.key !== " ") return;
+          event.preventDefault(); event.stopPropagation();
+          imf.node.openEmbeddedMedia!();
+        });
+      }
       // img.decoding = "auto";
       img.loading = "eager";
       img.classList.add("bifm-img");
       // img.draggable = !(conf.magnifier && conf.readMode !== "continuous");
       img.draggable = ADAPTER.conf.dragImageOut;
-      if (imf.stage === FetchState.DONE) {
+      if (imf.node.openEmbeddedMedia) {
+        img.src = imf.node.thumbnailSrc;
+      } else if (imf.stage === FetchState.DONE) {
         img.src = imf.node.blobSrc!;
       } else if (imf.node.thumbnailSrc) {
         img.src = imf.node.thumbnailSrc;
@@ -860,14 +926,37 @@ export class BigImageFrameManager {
 
   // if element is not HTMLVideoElement, video controller will pause(detach) the last one which is HTMLVideoElement;
   tryPlayVideo(element: HTMLElement) {
+    if (!this.visible || this.activeMedia === element) return;
+    this.detachMedia();
+    this.activeMedia = element;
+    if (element instanceof HTMLImageElement && element.src.startsWith("blob:")) {
+      this.animationController = new AnimationControl(element, this.html.root);
+      void this.animationController.init();
+    }
     if (element instanceof HTMLVideoElement) {
       if (!this.vidController) {
         this.vidController = new VideoControl(this.html.root);
       }
       this.vidController.attach(element);
-    } else {
-      this.vidController?.detach();
     }
+  }
+
+  private detachMedia() {
+    this.animationController?.destroy();
+    this.animationController = undefined;
+    this.vidController?.detach();
+    this.activeMedia = undefined;
+  }
+
+  mediaKind(): MediaKind {
+    if (!this.visible || !this.activeMedia?.isConnected) return undefined;
+    if (this.activeMedia instanceof HTMLVideoElement) return "video";
+    return this.animationController?.ready ? "animation" : undefined;
+  }
+
+  mediaAction(action: AppEventIDInAnimation) {
+    if (this.mediaKind() === "video") this.vidController?.action(action);
+    else if (this.mediaKind() === "animation") this.animationController?.action(action);
   }
 
   /**
@@ -979,6 +1068,7 @@ export class BigImageFrameManager {
       const [elem, reused] = findOrSetIndex(i);
       if (!elem) throw new Error(`BIFM.setElements cannot found element by index:[${i}], or found empty element`);
       const showing = i >= this.currentIndex && i < this.currentIndex + ADAPTER.conf.paginationIMGCount;
+      elem.inert = !showing;
       elements.push(elem);
       if (showing) {
         elem.classList.remove("bifm-node-hide")
@@ -996,6 +1086,7 @@ export class BigImageFrameManager {
     this.renderingElements = [...elements];
     const remain = withIndex.map(i => {
       i.elem.setAttribute("d-index", "-1");
+      i.elem.inert = true;
       i.elem.innerHTML = "";
       i.elem.classList.add("bifm-node-hide")
       return i.elem;

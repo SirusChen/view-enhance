@@ -1,18 +1,19 @@
 import EBUS from "../event-bus";
 import { i18n } from "../utils/i18n";
+import { MediaKind, supportsMediaAction } from "../utils/media-action";
 import q from "../utils/query-element";
-import { AppEventDesc, AppEventIDInBigImgFrame, AppEventIDInFullViewGrid, AppEvents } from "./event";
+import { AppEventDesc, AppEventIDInAnimation, AppEventIDInBigImgFrame, AppEventIDInFullViewGrid, AppEvents } from "./event";
 import { FullViewGridManager } from "./full-view-grid-manager";
 import { Elements } from "./html";
 
-type VisibleMode = "alway" | "onBig" | "onGrid";
+type VisibleMode = "alway" | "onBig" | "onGrid" | "onMedia";
 
 class MenuItem {
-  id: AppEventIDInBigImgFrame | AppEventIDInFullViewGrid;
+  id: AppEventIDInBigImgFrame | AppEventIDInFullViewGrid | AppEventIDInAnimation;
   desc: AppEventDesc;
   visible: VisibleMode;
   closeAfter: boolean;
-  constructor(id: AppEventIDInBigImgFrame | AppEventIDInFullViewGrid, desc: AppEventDesc, visible: VisibleMode, closeAfter: boolean) {
+  constructor(id: AppEventIDInBigImgFrame | AppEventIDInFullViewGrid | AppEventIDInAnimation, desc: AppEventDesc, visible: VisibleMode, closeAfter: boolean) {
     this.id = id;
     this.visible = visible;
     this.desc = desc;
@@ -28,7 +29,8 @@ export class ContextMenu {
   getTarget: (x: number, y: number) => HTMLElement | undefined;
   isBigMode: () => boolean;
   pointerDownListener: (evt: MouseEvent) => void;
-  constructor(html: Elements, fvgm: FullViewGridManager, events: AppEvents) {
+  mediaKind: () => MediaKind;
+  constructor(html: Elements, fvgm: FullViewGridManager, events: AppEvents, mediaKind: () => MediaKind) {
     this.root = html.root;
     // this.events = events;
     html.root.addEventListener("contextmenu", (event) => {
@@ -54,6 +56,7 @@ export class ContextMenu {
       }
     };
     this.isBigMode = () => !html.bigImageFrame.classList.contains("big-img-frame-collapse");
+    this.mediaKind = mediaKind;
     this.items = [];
     const inBigList: [AppEventIDInBigImgFrame, VisibleMode, boolean][] = [
       ["exit-big-image-mode", "onBig", true],
@@ -66,6 +69,17 @@ export class ContextMenu {
       ["step-image-next", "onBig", false],
     ];
     inBigList.forEach(([id, hideOnBigMode, closeAfter]) => this.items.push(new MenuItem(id, events.inBigImageMode[id], hideOnBigMode, closeAfter)));
+    const inAnimation: [AppEventIDInAnimation, VisibleMode, boolean][] = [
+      ["video-play-pause", "onMedia", false],
+      ["video-seek-backward", "onMedia", false],
+      ["video-seek-forward", "onMedia", false],
+      ["video-frame-prev", "onMedia", false],
+      ["video-frame-next", "onMedia", false],
+      ["video-mute", "onMedia", false],
+      ["video-volume-up", "onMedia", false],
+      ["video-volume-down", "onMedia", false],
+    ];
+    inAnimation.forEach(([id, hideOnBigMode, closeAfter]) => this.items.push(new MenuItem(id, events.inAnimation[id], hideOnBigMode, closeAfter)));
     const inGridList: [AppEventIDInFullViewGrid, VisibleMode, boolean][] = [
       ["open-big-image-mode", "onGrid", true],
       ["open-in-new-tab", "onGrid", true],
@@ -108,6 +122,7 @@ export class ContextMenu {
 
   close() {
     this.menu?.remove();
+    this.menu = undefined;
     document.removeEventListener('pointerdown', this.pointerDownListener);
   }
 
@@ -127,6 +142,7 @@ export class ContextMenu {
         case "alway": return true;
         case "onBig": return isBigMode;
         case "onGrid": return !isBigMode;
+        case "onMedia": return isBigMode && supportsMediaAction(this.mediaKind(), item.id);
       }
     }).map<HTMLElement>(item => {
       const elem = document.createElement("div");
@@ -144,12 +160,12 @@ export class ContextMenu {
       });
       elem.addEventListener("click", () => {
         item.desc.cb(mev);
-        if (item.closeAfter) div.remove();
+        if (item.closeAfter) this.close();
       });
       return elem;
     });
     q(".ehvp-context-menu-grid", div).append(...items);
-    div.addEventListener("mouseleave", () => div.remove());
+    div.addEventListener("mouseleave", () => this.close());
     return div;
   }
 

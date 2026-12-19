@@ -197,6 +197,20 @@ export function styleCSS() {
   border: 1px solid #6eff84;
   color: #6eff84;
 }
+.img-node-action-btn.img-node-action-x {
+  color: #fff;
+  border-color: #fff;
+  background-color: #161616e6;
+}
+.img-node-action-btn.img-node-action-x.img-node-action-btn-done {
+  color: #ff334f;
+  border-color: #ff334f;
+  background-color: #161616e6;
+}
+.img-node-action-x svg {
+  display: block;
+  pointer-events: none;
+}
 .img-node-action-btn-error {
   border: 1px solid red;
   color: red;
@@ -285,6 +299,22 @@ export function styleCSS() {
 .bifm-container > div {
   box-sizing: border-box;
 }
+.bifm-container > div:not(.bifm-node-hide):has(> .bifm-embedded-video) {
+  position: relative;
+}
+.bifm-container > div:not(.bifm-node-hide):has(> .bifm-embedded-video)::after {
+  content: "";
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  width: 72px;
+  height: 72px;
+  max-width: 30%;
+  max-height: 30%;
+  background: url('data:image/svg+xml,<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 72 72"><circle cx="36" cy="36" r="33" fill="black" fill-opacity=".55" stroke="white" stroke-width="2"/><path d="M29 22 L51 36 L29 50 Z" fill="white"/></svg>') center / contain no-repeat;
+  pointer-events: none;
+}
 .bifm-container-vert {
   width: ${ADAPTER.conf.imgScale}%;
   height: fit-content;
@@ -316,6 +346,8 @@ export function styleCSS() {
   display: flex;
 }
 .bifm-node-hide {
+  pointer-events: none;
+  visibility: hidden;
   position: fixed;
   left: -100%;
   z-index: -1000;
@@ -470,11 +502,19 @@ export function styleCSS() {
 .chapter-list {
   height: 100%;
   width: 100%;
+  overflow: hidden; /* scrolling is delegated to #chapter-list-container, keeping the search bar pinned at the bottom */
+  border-left: 2px solid black;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+}
+#chapter-list-container {
+  flex: 1;
+  min-height: 0; /* key: allow the flex child to shrink, otherwise a long list pushes the search bar out of the parent */
   overflow: hidden auto;
   scrollbar-width: none;
-  border-left: 2px solid black;
 }
-.chapter-list::-webkit-scrollbar {
+#chapter-list-container::-webkit-scrollbar {
   display: none;
 }
 .chapter-list-item {
@@ -490,6 +530,26 @@ export function styleCSS() {
 .chapter-list-item-hl {
   filter: brightness(150%);
   background-color: #84c5ff6b;
+}
+.chapter-list-item-empty {
+  text-decoration: none;
+  color: #999;
+}
+.chapter-list-search {
+  padding-left: 0.7em;
+  padding-right: 0.7em;
+  display: flex;
+  align-items: center;
+  gap: 0.3em;
+  flex-shrink: 0; /* the search bar must not be compressed */
+}
+.chapter-list-search > input {
+  flex: 1;
+  min-width: 0;
+}
+.chapter-list-search > button {
+  padding: 0 0.5em;
+  cursor: pointer;
 }
 .p-chapters {
   width: 34em;
@@ -797,6 +857,15 @@ export function styleCSS() {
 .ehvp-help-panel > div strong {
   color: #d76d00;
 }
+.bifm-animation-control {
+  position: fixed; left: 50%; bottom: 16px; transform: translateX(-50%);
+  z-index: 2010; display: flex; align-items: center; gap: 10px;
+  width: min(560px, 80vw); padding: 6px 12px; border-radius: 8px;
+  background: #000b; color: #fff; font: 12px sans-serif;
+}
+.bifm-animation-control input { flex: 1; min-width: 0; }
+.bifm-animation-control button { color: #fff; background: transparent; border: 0; cursor: pointer; }
+.bifm-animation-control span { white-space: nowrap; }
 .bifm-vid-ctl {
   position: fixed;
   z-index: 2010;
@@ -812,9 +881,9 @@ export function styleCSS() {
 .bifm-vid-ctl > div > * {
   margin: 0 0.1em;
 }
-.bifm-vid-ctl:not(:hover) .bifm-vid-ctl-btn,
-.bifm-vid-ctl:not(:hover) .bifm-vid-ctl-span,
-.bifm-vid-ctl:not(:hover) #bifm-vid-ctl-volume
+.bifm-vid-ctl:not(:hover):not(.bifm-vid-ctl-reveal) .bifm-vid-ctl-btn,
+.bifm-vid-ctl:not(:hover):not(.bifm-vid-ctl-reveal) .bifm-vid-ctl-span,
+.bifm-vid-ctl:not(:hover):not(.bifm-vid-ctl-reveal) #bifm-vid-ctl-volume
 {
   opacity: 0;
 }
@@ -842,10 +911,10 @@ export function styleCSS() {
   height: 0.2em;
   background-color: #333333ee;
 }
-.bifm-vid-ctl:hover {
+.bifm-vid-ctl:hover, .bifm-vid-ctl-reveal {
   background-color: var(--ehvp-theme-bg-color);
 }
-.bifm-vid-ctl:hover #bifm-vid-ctl-pg {
+.bifm-vid-ctl:hover #bifm-vid-ctl-pg, .bifm-vid-ctl-reveal #bifm-vid-ctl-pg {
   height: 0.8em;
 }
 .bifm-vid-ctl-pg-inner {

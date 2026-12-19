@@ -17,6 +17,7 @@ import { createActionCustomPanel } from "./actions-custom";
 import { ADAPTER } from "../platform/adapt";
 import icons from "../utils/icons";
 import { FullViewGridManager } from "./full-view-grid-manager";
+import { supportsMediaAction } from "../utils/media-action";
 
 export type Events = ReturnType<typeof initEvents>;
 
@@ -54,10 +55,19 @@ export type AppEventIDInFullViewGrid = "open-big-image-mode"
   | "start-download"
   | "go-prev-chapter"
   | "go-next-chapter";
+export type AppEventIDInAnimation = "video-play-pause"
+  | "video-seek-backward"
+  | "video-seek-forward"
+  | "video-frame-prev"
+  | "video-frame-next"
+  | "video-mute"
+  | "video-volume-up"
+  | "video-volume-down";
 export type AppEventIDInMain = "open-full-view-grid" | "start-download";
 export type AppEvents = {
   inBigImageMode: Record<AppEventIDInBigImgFrame, AppEventDesc>,
   inFullViewGrid: Record<AppEventIDInFullViewGrid, AppEventDesc>,
+  inAnimation: Record<AppEventIDInAnimation, AppEventDesc>,
   inMain: Record<AppEventIDInMain, AppEventDesc>,
 }
 type AppEvent = (event: KeyboardEvent | MouseEvent | undefined) => void;
@@ -392,6 +402,40 @@ export function initEvents(HTML: Elements, BIFM: BigImageFrameManager, FVGM: Ful
         () => EBUS.emit("pf-step-chapters", "next"), true
       ),
     };
+    const inAnimation: Record<AppEventIDInAnimation, AppEventDesc> = {
+      "video-play-pause": new AppEventDesc(
+        ["k"], "▶/Ⅱ",
+        () => BIFM.mediaAction("video-play-pause"), true,
+      ),
+      "video-seek-backward": new AppEventDesc(
+        ["j"], "−5s",
+        () => BIFM.mediaAction("video-seek-backward"), true,
+      ),
+      "video-seek-forward": new AppEventDesc(
+        ["l"], "+5s",
+        () => BIFM.mediaAction("video-seek-forward"), true,
+      ),
+      "video-frame-prev": new AppEventDesc(
+        [","], "◀|",
+        () => BIFM.mediaAction("video-frame-prev"), true,
+      ),
+      "video-frame-next": new AppEventDesc(
+        ["."], "|▶",
+        () => BIFM.mediaAction("video-frame-next"), true,
+      ),
+      "video-mute": new AppEventDesc(
+        ["m"], "MUTE",
+        () => BIFM.mediaAction("video-mute"), true,
+      ),
+      "video-volume-up": new AppEventDesc(
+        ["o"], "VOL+",
+        () => BIFM.mediaAction("video-volume-up"), true,
+      ),
+      "video-volume-down": new AppEventDesc(
+        ["i"], "VOL-",
+        () => BIFM.mediaAction("video-volume-down"), true,
+      ),
+    };
     const inFullViewGrid: Record<AppEventIDInFullViewGrid, AppEventDesc> = {
       "open-big-image-mode": new AppEventDesc(
         ["enter"],
@@ -422,6 +466,9 @@ export function initEvents(HTML: Elements, BIFM: BigImageFrameManager, FVGM: Ful
               const an = document.createElement("a");
               an.href = href;
               an.target = "_blank";
+              // The menu is outside the grid's keyboard event path. Restore
+              // focus before navigation so returning to this tab keeps shortcuts.
+              HTML.fullViewGrid.focus({ preventScroll: true });
               an.click();
               an.remove();
             }
@@ -576,7 +623,7 @@ export function initEvents(HTML: Elements, BIFM: BigImageFrameManager, FVGM: Ful
           EBUS.emit("start-download", () => PH.minify("exit", false));
         }, true),
     };
-    return { inBigImageMode, inFullViewGrid, inMain }
+    return { inBigImageMode, inFullViewGrid, inAnimation, inMain }
   }
   const appEvents = initAppEvents();
 
@@ -585,14 +632,17 @@ export function initEvents(HTML: Elements, BIFM: BigImageFrameManager, FVGM: Ful
 
   function bigImageFrameKeyBoardEvent(event: KeyboardEvent | MouseEvent) {
     if (HTML.bigImageFrame.classList.contains("big-img-frame-collapse")) return;
+    const target = event.composedPath().find(item => item instanceof HTMLElement) as HTMLElement | undefined;
+    if (target?.closest('input, textarea, select, [contenteditable]:not([contenteditable="false"])')) return;
     const key = parseKey(event);
     const found = Object.entries(appEvents.inBigImageMode).filter(entry => !entry[1].noKeyboard).find(([id, desc]) => {
+      if (id.startsWith("video-") && !supportsMediaAction(BIFM.mediaKind(), id)) return false;
       const override = ADAPTER.conf.keyboards.inBigImageMode[id as AppEventIDInBigImgFrame];
       return ((override !== undefined && override.length > 0) ? override.includes(key) : desc.defaultKeys.includes(key));
     });
     if (!found) return;
     const [_, desc] = found;
-    if (!desc.noPreventDefault) event.preventDefault();
+    if (!desc.noPreventDefault || found[0].startsWith("video-")) event.preventDefault();
     desc.cb(event);
   }
 

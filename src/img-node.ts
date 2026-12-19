@@ -28,27 +28,13 @@ type Rect = {
 type Onfailed = (reason: string, source?: string, error?: Error) => void;
 type OnResize = () => void;
 
-export class NodeAction {
-  icon: string;
-  description: string;
-  func: (node: ImageNode) => Promise<void>;
-  reueable: boolean = false;
-  done: boolean = false;
-  processing: boolean = false;
-  constructor(icon: string, description: string, func: (node: ImageNode) => Promise<void>, reueable?: boolean) {
-    this.icon = icon;
-    this.description = description;
-    this.func = func;
-    this.reueable = reueable ?? false;
-  }
-}
-
 export default class ImageNode {
   root?: HTMLElement;
   thumbnailSrc: string;
   href: string;
   title: string;
   onclick?: (event: MouseEvent) => void;
+  openEmbeddedMedia?: () => void;
   imgElement?: HTMLImageElement;
   canvasElement?: HTMLCanvasElement;
   canvasCtx?: CanvasRenderingContext2D;
@@ -125,46 +111,32 @@ export default class ImageNode {
     this.canvasCtx = this.canvasElement.getContext("2d")!;
     this.canvasCtx.fillStyle = "#aaa";
     this.canvasCtx.fillRect(0, 0, this.canvasElement.width, this.canvasElement.height);
+    // Embedded players use an image poster, so its MIME type cannot identify the video.
+    if (this.openEmbeddedMedia) {
+      const tip = OVERLAY_TIP.cloneNode(true) as HTMLElement;
+      tip.firstChild!.textContent = "VIDEO";
+      tip.title = "Embedded video";
+      tip.style.pointerEvents = "none";
+      this.root.appendChild(tip);
+    }
     if (this.onclick) {
       anchor.addEventListener("click", (event) => {
         event.preventDefault();
         this.onclick!(event);
       }, { passive: false, capture: false });
     }
+    this.root.addEventListener("mouseleave", () => { this.root!.querySelector(".img-node-actions")?.remove(); });
     this.root.addEventListener("mouseenter", () => {
       if (this.actions.length === 0) return;
-      this.root!.addEventListener("mouseleave", () => {
-        if (!this.root!.querySelector(".img-node-actions > .img-node-action-btn-processing")) {
-          this.root!.querySelector(".img-node-actions")?.remove();
-        }
-      });
       if (this.root!.querySelector(".img-node-actions")) return;
       const actionContainer = document.createElement("div");
       actionContainer.classList.add("img-node-actions");
       for (const action of this.actions) {
-        const actionElem = document.createElement("button");
-        actionElem.classList.add("img-node-action-btn");
-        if (action.done) {
-          actionElem.classList.add("img-node-action-btn-done");
-        }
-        actionElem.textContent = action.icon;
+        const actionElem = action.createButton();
         actionElem.addEventListener("click", (ev) => {
-          const target = ev.target as HTMLButtonElement;
-          target.disabled = true;
-          target.classList.add("img-node-action-btn-processing");
-          action.processing = true;
-          action.func(this).then(() => {
-            target.classList.remove("img-node-action-btn-processing");
-            target.classList.add("img-node-action-btn-done");
-            target.disabled = false;
-            action.done = true;
-          }).catch((reason) => {
-            target.classList.remove("img-node-action-btn-processing");
-            target.classList.add("img-node-action-btn-error");
-            target.disabled = false;
-            EBUS.emit("notify-message", "error", `execute action [${action.icon}] failed, reason: ${reason}`);
-            console.error(reason);
-          }).finally(() => action.processing = false);
+          ev.preventDefault();
+          ev.stopPropagation();
+          action.run(this, actionElem);
         }, { passive: false, capture: true });
         actionContainer.appendChild(actionElem);
       }
@@ -242,7 +214,7 @@ export default class ImageNode {
   render(onfailed: Onfailed, onResize: OnResize, force?: boolean) {
     this.debouncer.addEvent("IMG-RENDER", () => {
       if (!this.imgElement) return onfailed("element undefined");
-      let justThumbnail = !force && (!ADAPTER.conf.hdThumbnails || !this.blobSrc);
+      let justThumbnail = !!this.openEmbeddedMedia || (!force && (!ADAPTER.conf.hdThumbnails || !this.blobSrc));
       if (this.mimeType === "image/gif" || this.mimeType?.startsWith("ugoira") || this.mimeType?.startsWith("video")) {
         const tip = OVERLAY_TIP.cloneNode(true);
         tip.firstChild!.textContent = this.mimeType.split("/")[1].toUpperCase();
@@ -342,3 +314,70 @@ export default class ImageNode {
   }
 }
 
+type ActionFunc = (action: NodeAction, node: ImageNode, trigger: HTMLElement) => Promise<void>;
+export class NodeAction {
+  state: "init" | "processing" | "done" | "error" = "init";
+  icon: string;
+  description: string;
+  func: ActionFunc;
+  reusable: boolean = false;
+  private inFlight?: Promise<void>;
+  // save some status for ActionFunc to change beahiver // TODO
+  public data?: any;
+  constructor(icon: string, description: string, func: ActionFunc, reusable: boolean = false) {
+    this.icon = icon;
+    this.description = description;
+    this.func = func;
+    this.reusable = reusable;
+  }
+
+  public createButton(): HTMLElement {
+    const actionElem = document.createElement("button");
+    actionElem.classList.add("img-node-action-btn");
+    actionElem.textContent = this.icon;
+    if (this.inFlight) {
+      actionElem.disabled = true;
+      this.inFlight.finally(() => this.syncButtonStyle(actionElem, this.icon));
+    }
+    actionElem.title = this.description;
+    this.syncButtonStyle(actionElem, this.icon);
+    return actionElem;
+  }
+
+  private syncButtonStyle(trigger: HTMLElement, icon: string) {
+    trigger.textContent = icon;
+    trigger.classList.remove("img-node-action-btn-processing", "img-node-action-btn-done", "img-node-action-btn-error");
+    switch (this.state) {
+      case "processing": {
+        trigger.classList.add("img-node-action-btn-processing");
+        break;
+      }
+      case "done": {
+        trigger.classList.add("img-node-action-btn-done");
+        break;
+      }
+      case "error": {
+        trigger.classList.add("img-node-action-btn-error");
+        break;
+      }
+    }
+  }
+
+  async run(node: ImageNode, trigger: HTMLElement) {
+    if (this.state === "processing" || (this.state === "done" && !this.reusable)) return;
+    this.state = "processing";
+    trigger.classList.remove("img-node-action-btn-done", "img-node-action-btn-error");
+    trigger.classList.toggle("img-node-action-btn-processing", true);
+    try {
+      this.inFlight = this.func(this, node, trigger);
+      await this.inFlight;
+      this.state = "done";
+    } catch (error) {
+      this.state = "error";
+      EBUS.emit("notify-message", "error", `execute action [${this.icon}] failed, reason: ${error}`);
+    } finally {
+      this.syncButtonStyle(trigger, this.icon);
+      this.inFlight = undefined;
+    }
+  }
+}
